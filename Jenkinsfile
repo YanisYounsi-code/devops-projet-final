@@ -14,6 +14,8 @@ pipeline {
         TEST_FILE_PATH = "${WORKSPACE}\\test_variables.txt"
 
         IMAGE_NAME = 'sum-python'
+        // dépôt sur mon compte Docker Hub
+        DOCKERHUB_REPO = 'yaniscode11/sum-python'
     }
 
     stages {
@@ -72,6 +74,26 @@ pipeline {
 
                     echo "Tous les tests sont passes (${ok} au total)"
                 }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                // les identifiants viennent du coffre de Jenkins (id dockerhub-creds), rien en clair dans le code
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    // guillemets simples : c'est Windows qui remplace %DOCKER_PASS%, pas Groovy,
+                    // donc le jeton n'apparait jamais dans le script. --password-stdin évite de le passer en argument
+                    bat 'echo %DOCKER_PASS%| docker login -u %DOCKER_USER% --password-stdin'
+                }
+
+                // deux tags : latest = dernière version, build-N = garder une trace de chaque build
+                bat "docker tag ${IMAGE_NAME} ${DOCKERHUB_REPO}:latest"
+                bat "docker tag ${IMAGE_NAME} ${DOCKERHUB_REPO}:build-${BUILD_NUMBER}"
+
+                bat "docker push ${DOCKERHUB_REPO}:latest"
+                bat "docker push ${DOCKERHUB_REPO}:build-${BUILD_NUMBER}"
+
+                bat 'docker logout'
             }
         }
     }
